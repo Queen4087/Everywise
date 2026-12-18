@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="Everwise Icon">
+  <defs>
+    <linearGradient id="everwiseTealGrad" x1="14" y1="14" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#12BFA5" />
+      <stop offset="100%" stop-color="#16A875" />
+    </linearGradient>
+  </defs>
+  <!-- Deep Navy rounded container -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#101D36" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" stroke="#1E3356" stroke-width="1.5" />
+
+  <!-- Abstract geometric E: left structural spine + 3 ascending precision bars -->
+  <!-- Left Spine -->
+  <rect x="17" y="15" width="8" height="34" rx="4" fill="url(#everwiseTealGrad)" />
+  <!-- Top Bar (longest, with angled growth cut) -->
+  <path d="M21 15H46C47.6569 15 49 16.3431 49 18V20C49 21.6569 47.6569 23 46 23H21V15Z" fill="#12BFA5" />
+  <!-- Middle Insight Bar -->
+  <rect x="21" y="28" width="20" height="8" rx="4" fill="#E6FFF6" />
+  <!-- Intelligence Pulse Node -->
+  <circle cx="46" cy="32" r="4" fill="#12BFA5" />
+  <!-- Bottom Bar -->
+  <path d="M21 41H46C47.6569 41 49 42.3431 49 44V46C49 47.6569 47.6569 49 46 49H21V41Z" fill="#16A875" />
+</svg>

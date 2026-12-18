@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" width="240" height="64" fill="none" role="img" aria-label="Everwise Logo">
+  <defs>
+    <linearGradient id="everwiseLogoGrad" x1="14" y1="14" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#12BFA5" />
+      <stop offset="100%" stop-color="#16A875" />
+    </linearGradient>
+  </defs>
+  <!-- Icon Mark -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#101D36" />
+  <rect x="17" y="15" width="8" height="34" rx="4" fill="url(#everwiseLogoGrad)" />
+  <path d="M21 15H46C47.6569 15 49 16.3431 49 18V20C49 21.6569 47.6569 23 46 23H21V15Z" fill="#12BFA5" />
+  <rect x="21" y="28" width="20" height="8" rx="4" fill="#E6FFF6" />
+  <circle cx="46" cy="32" r="4" fill="#12BFA5" />
+  <path d="M21 41H46C47.6569 41 49 42.3431 49 44V46C49 47.6569 47.6569 49 46 49H21V41Z" fill="#16A875" />
+
+  <!-- Wordmark -->
+  <text x="76" y="41" fill="#101D36" font-family="'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif" font-size="30" font-weight="700" letter-spacing="-0.03em">Everwise</text>
+</svg>

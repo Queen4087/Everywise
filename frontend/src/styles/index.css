@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --everwise-bg: #F5F7FA;
+    --everwise-surface: #FFFFFF;
+    --everwise-text: #172033;
+    --everwise-muted: #64748B;
+    --everwise-border: #E2E8F0;
+    --everwise-navy: #101D36;
+    --everwise-teal: #12BFA5;
+    --everwise-emerald: #16A875;
+    --everwise-mint: #E6FFF6;
+  }
+
+  .dark {
+    --everwise-bg: #0B1528;
+    --everwise-surface: #14243A;
+    --everwise-text: #F8FAFC;
+    --everwise-muted: #94A3B8;
+    --everwise-border: #233856;
+  }
+
+  body {
+    font-family: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--everwise-bg);
+    color: var(--everwise-text);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

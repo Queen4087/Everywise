@@ -1,0 +1,247 @@
+// Everwise Core Database Schema — Phase 1 Foundation
+// Phase 2+: Auth extensions, Invitations, SupportAccessGrants
+// Phase 3+: Chart of Accounts, Periods, Journal Entries, Financial Transactions
+// Phase 5+: Inventory, FIFO Cost Layers, Sales, Purchases, Customers, Suppliers
+// Phase 6+: Documents, OCR Extractions, AI Conversations, ML Forecasts
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_VERIFICATION
+}
+
+enum MemberStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum LocaleCode {
+  en
+  am
+  om
+}
+
+enum CalendarDisplay {
+  GREGORIAN
+  ETHIOPIAN_DUAL
+}
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String     @unique @db.VarChar(255)
+  phone           String?    @db.VarChar(32)
+  passwordHash    String     @map("password_hash") @db.VarChar(255)
+  fullName        String     @map("full_name") @db.VarChar(160)
+  preferredLocale LocaleCode @default(en) @map("preferred_locale")
+  isPlatformAdmin Boolean    @default(false) @map("is_platform_admin")
+  status          UserStatus @default(ACTIVE)
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+  deletedAt       DateTime?  @map("deleted_at")
+
+  sessions    UserSession[]
+  memberships BusinessMember[]
+  auditLogs   AuditLog[]       @relation("AuditActor")
+
+  @@map("users")
+}
+
+model UserSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  tokenFamilyId    String    @map("token_family_id") @db.Uuid
+  refreshTokenHash String    @map("refresh_token_hash") @db.VarChar(128)
+  ipAddress        String?   @map("ip_address") @db.VarChar(64)
+  userAgent        String?   @map("user_agent") @db.VarChar(512)
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([tokenFamilyId])
+  @@map("user_sessions")
+}
+
+model Business {
+  id                   String    @id @default(uuid()) @db.Uuid
+  name                 String    @db.VarChar(180)
+  businessType         String    @map("business_type") @db.VarChar(80)
+  registrationNo       String?   @map("registration_no") @db.VarChar(80)
+  tinNumber            String?   @map("tin_number") @db.VarChar(40)
+  countryCode          String    @default("ET") @map("country_code") @db.VarChar(4)
+  baseCurrency         String    @default("ETB") @map("base_currency") @db.VarChar(8)
+  timezone             String    @default("Africa/Addis_Ababa") @db.VarChar(64)
+  fiscalYearStartMonth Int       @default(7) @map("fiscal_year_start_month")
+  isDemo               Boolean   @default(false) @map("is_demo")
+  onboardingCompleted  Boolean   @default(false) @map("onboarding_completed")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+  deletedAt            DateTime? @map("deleted_at")
+
+  settings        BusinessSettings?
+  branches        Branch[]
+  roles           Role[]
+  members         BusinessMember[]
+  auditLogs       AuditLog[]
+  idempotencyKeys IdempotencyKey[]
+
+  @@index([isDemo])
+  @@map("businesses")
+}
+
+model BusinessSettings {
+  businessId              String          @id @map("business_id") @db.Uuid
+  defaultLocale           LocaleCode      @default(en) @map("default_locale")
+  dateFormat              String          @default("YYYY-MM-DD") @map("date_format") @db.VarChar(24)
+  calendarDisplay         CalendarDisplay @default(GREGORIAN) @map("calendar_display")
+  inventoryCostingMethod  String          @default("FIFO") @map("inventory_costing_method") @db.VarChar(16)
+  requireTxApproval       Boolean         @default(false) @map("require_tx_approval")
+  approvalThreshold       Decimal?        @map("approval_threshold") @db.Decimal(18, 4)
+  lowStockDefaultThreshold Decimal        @default(10) @map("low_stock_default_threshold") @db.Decimal(18, 6)
+  updatedAt               DateTime        @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("business_settings")
+}
+
+model Branch {
+  id             String    @id @default(uuid()) @db.Uuid
+  businessId     String    @map("business_id") @db.Uuid
+  code           String    @db.VarChar(24)
+  name           String    @db.VarChar(140)
+  city           String?   @db.VarChar(80)
+  region         String?   @db.VarChar(80)
+  address        String?   @db.VarChar(255)
+  phone          String?   @db.VarChar(32)
+  isHeadquarters Boolean   @default(false) @map("is_headquarters")
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  business     Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  memberAccess MemberBranchAccess[]
+
+  @@unique([businessId, code])
+  @@index([businessId, isActive])
+  @@map("branches")
+}
+
+model Role {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String?  @map("business_id") @db.Uuid
+  code       String   @db.VarChar(48)
+  name       String   @db.VarChar(80)
+  isSystem   Boolean  @default(false) @map("is_system")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  business    Business?        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  permissions RolePermission[]
+  members     BusinessMember[]
+
+  @@unique([businessId, code])
+  @@map("roles")
+}
+
+model Permission {
+  id          String @id @default(uuid()) @db.Uuid
+  code        String @unique @db.VarChar(96)
+  module      String @db.VarChar(48)
+  description String @db.VarChar(255)
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model BusinessMember {
+  id          String       @id @default(uuid()) @db.Uuid
+  businessId  String       @map("business_id") @db.Uuid
+  userId      String       @map("user_id") @db.Uuid
+  roleId      String       @map("role_id") @db.Uuid
+  allBranches Boolean      @default(false) @map("all_branches")
+  status      MemberStatus @default(ACTIVE)
+  joinedAt    DateTime     @default(now()) @map("joined_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  business     Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role         Role                 @relation(fields: [roleId], references: [id])
+  branchAccess MemberBranchAccess[]
+
+  @@unique([businessId, userId])
+  @@index([userId, status])
+  @@map("business_members")
+}
+
+model MemberBranchAccess {
+  memberId String @map("member_id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+
+  member BusinessMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  branch Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([memberId, branchId])
+  @@map("member_branch_access")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  businessId  String?  @map("business_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(80)
+  entityType  String   @map("entity_type") @db.VarChar(64)
+  entityId    String?  @map("entity_id") @db.VarChar(64)
+  beforeJson  Json?    @map("before_json")
+  afterJson   Json?    @map("after_json")
+  ipAddress   String?  @map("ip_address") @db.VarChar(64)
+  userAgent   String?  @map("user_agent") @db.VarChar(512)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  business  Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  actorUser User?     @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+model IdempotencyKey {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessId     String   @map("business_id") @db.Uuid
+  key            String   @db.VarChar(128)
+  endpoint       String   @db.VarChar(180)
+  requestHash    String   @map("request_hash") @db.VarChar(128)
+  responseStatus Int      @map("response_status")
+  responseBody   Json     @map("response_body")
+  expiresAt      DateTime @map("expires_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, endpoint, key])
+  @@map("idempotency_keys")
+}

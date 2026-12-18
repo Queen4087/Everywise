@@ -1,0 +1,17 @@
+{
+  "name": "Everwise AI",
+  "short_name": "Everwise",
+  "description": "Make every business decision smarter.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F7FA",
+  "theme_color": "#101D36",
+  "icons": [
+    {
+      "src": "/everwise-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
