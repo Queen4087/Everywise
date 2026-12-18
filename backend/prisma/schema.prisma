@@ -35,6 +35,13 @@ enum CalendarDisplay {
   ETHIOPIAN_DUAL
 }
 
+enum TaxType {
+  VAT
+  WITHHOLDING
+  TOT
+  CUSTOM
+}
+
 model User {
   id              String     @id @default(uuid()) @db.Uuid
   email           String     @unique @db.VarChar(255)
@@ -48,11 +55,27 @@ model User {
   updatedAt       DateTime   @updatedAt @map("updated_at")
   deletedAt       DateTime?  @map("deleted_at")
 
-  sessions    UserSession[]
-  memberships BusinessMember[]
-  auditLogs   AuditLog[]       @relation("AuditActor")
+  sessions            UserSession[]
+  passwordResetTokens PasswordResetToken[]
+  memberships         BusinessMember[]
+  sentInvitations     Invitation[]         @relation("InvitationSender")
+  auditLogs           AuditLog[]           @relation("AuditActor")
 
   @@map("users")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(128)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
 }
 
 model UserSession {
@@ -93,6 +116,8 @@ model Business {
   branches        Branch[]
   roles           Role[]
   members         BusinessMember[]
+  invitations     Invitation[]
+  taxConfigs      TaxConfiguration[]
   auditLogs       AuditLog[]
   idempotencyKeys IdempotencyKey[]
 
@@ -101,15 +126,16 @@ model Business {
 }
 
 model BusinessSettings {
-  businessId              String          @id @map("business_id") @db.Uuid
-  defaultLocale           LocaleCode      @default(en) @map("default_locale")
-  dateFormat              String          @default("YYYY-MM-DD") @map("date_format") @db.VarChar(24)
-  calendarDisplay         CalendarDisplay @default(GREGORIAN) @map("calendar_display")
-  inventoryCostingMethod  String          @default("FIFO") @map("inventory_costing_method") @db.VarChar(16)
-  requireTxApproval       Boolean         @default(false) @map("require_tx_approval")
-  approvalThreshold       Decimal?        @map("approval_threshold") @db.Decimal(18, 4)
-  lowStockDefaultThreshold Decimal        @default(10) @map("low_stock_default_threshold") @db.Decimal(18, 6)
-  updatedAt               DateTime        @updatedAt @map("updated_at")
+  businessId               String          @id @map("business_id") @db.Uuid
+  defaultLocale            LocaleCode      @default(en) @map("default_locale")
+  dateFormat               String          @default("YYYY-MM-DD") @map("date_format") @db.VarChar(24)
+  calendarDisplay          CalendarDisplay @default(GREGORIAN) @map("calendar_display")
+  inventoryCostingMethod   String          @default("FIFO") @map("inventory_costing_method") @db.VarChar(16)
+  requireTxApproval        Boolean         @default(false) @map("require_tx_approval")
+  approvalThreshold        Decimal?        @map("approval_threshold") @db.Decimal(18, 4)
+  lowStockDefaultThreshold Decimal         @default(10) @map("low_stock_default_threshold") @db.Decimal(18, 6)
+  onboardingDraftJson      Json?           @map("onboarding_draft_json")
+  updatedAt                DateTime        @updatedAt @map("updated_at")
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
@@ -150,6 +176,7 @@ model Role {
   business    Business?        @relation(fields: [businessId], references: [id], onDelete: Cascade)
   permissions RolePermission[]
   members     BusinessMember[]
+  invitations Invitation[]
 
   @@unique([businessId, code])
   @@map("roles")
@@ -244,4 +271,46 @@ model IdempotencyKey {
 
   @@unique([businessId, endpoint, key])
   @@map("idempotency_keys")
+}
+
+model Invitation {
+  id              String    @id @default(uuid()) @db.Uuid
+  businessId      String    @map("business_id") @db.Uuid
+  email           String    @db.VarChar(255)
+  roleId          String    @map("role_id") @db.Uuid
+  allBranches     Boolean   @default(false) @map("all_branches")
+  branchIds       String[]  @default([]) @map("branch_ids") @db.Uuid
+  tokenHash       String    @unique @map("token_hash") @db.VarChar(128)
+  invitedByUserId String    @map("invited_by_user_id") @db.Uuid
+  expiresAt       DateTime  @map("expires_at")
+  acceptedAt      DateTime? @map("accepted_at")
+  revokedAt       DateTime? @map("revoked_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  business  Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id])
+  invitedBy User     @relation("InvitationSender", fields: [invitedByUserId], references: [id])
+
+  @@index([businessId, email])
+  @@map("invitations")
+}
+
+model TaxConfiguration {
+  id                    String    @id @default(uuid()) @db.Uuid
+  businessId            String    @map("business_id") @db.Uuid
+  name                  String    @db.VarChar(100)
+  taxType               TaxType   @map("tax_type")
+  ratePercent           Decimal   @map("rate_percent") @db.Decimal(6, 4)
+  isInclusiveDefault    Boolean   @default(false) @map("is_inclusive_default")
+  effectiveFrom         DateTime  @map("effective_from")
+  effectiveTo           DateTime? @map("effective_to")
+  appliesToBusinessType String?   @map("applies_to_business_type") @db.VarChar(80)
+  isActive              Boolean   @default(true) @map("is_active")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, taxType, effectiveFrom])
+  @@map("tax_configurations")
 }

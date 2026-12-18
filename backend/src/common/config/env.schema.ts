@@ -12,6 +12,11 @@ export const envSchema = z.object({
   AI_INTERNAL_SERVICE_TOKEN: z.string().min(8).default('dev_only_internal_token_change_before_use'),
   JWT_ACCESS_SECRET: z.string().min(16).default('dev_only_jwt_access_secret_change_me'),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
+  JWT_REFRESH_EXPIRES_DAYS: z.coerce.number().int().positive().default(30),
+  COOKIE_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
