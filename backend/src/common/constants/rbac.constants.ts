@@ -109,6 +109,7 @@ export const SYSTEM_ROLE_TEMPLATES: RoleTemplate[] = [
       'branch:read',
       'team:read',
       'tax:read',
+      'accounting:statements:read',
       'transactions:create',
       'transactions:read',
       'transactions:approve',

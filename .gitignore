@@ -11,6 +11,10 @@ __pycache__/
 venv/
 .pytest_cache/
 
+# Local runtime uploads
+.uploads/
+backend/.uploads/
+
 # Environment files (never commit real secrets)
 .env
 .env.local

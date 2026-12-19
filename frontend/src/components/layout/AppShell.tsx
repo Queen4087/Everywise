@@ -2,21 +2,37 @@ import * as React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
+  ArrowLeftRight,
+  BarChart3,
+  Bell,
+  BookOpen,
+  Boxes,
   Building2,
+  Calendar,
   GitBranch,
   LayoutDashboard,
   LogOut,
   Menu,
   Moon,
+  PackagePlus,
   PlusCircle,
+  ScanText,
   Settings,
+  ShoppingBag,
+  Sparkles,
   Sun,
+  TrendingUp,
+  UserSquare2,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import everwiseLogoDark from '@/assets/branding/everwise-logo-dark.svg';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/AuthContext';
+import { gregorianToEthiopian } from '@/lib/ethiopianCalendar';
+import { type AppLocale, translateNavLabel } from '@/lib/i18n';
+import { apiClient } from '@/services/apiClient';
 import { listBranches } from '@/services/business.service';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -34,11 +50,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const [dark, setDark] = React.useState(false);
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
+  const [notifOpen, setNotifOpen] = React.useState(false);
+  const [locale, setLocale] = React.useState<AppLocale>(() => {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('everwise_locale') : null;
+    return saved === 'am' || saved === 'om' ? saved : 'en';
+  });
+  const ethToday = React.useMemo(
+    () => gregorianToEthiopian(new Date().toISOString().slice(0, 10)),
+    [],
+  );
+
+  const changeLocale = (next: AppLocale) => {
+    setLocale(next);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('everwise_locale', next);
+    }
+  };
 
   const { data: branches = [] } = useQuery({
     queryKey: ['branches', activeBusinessId],
     queryFn: listBranches,
     enabled: Boolean(activeBusinessId),
+  });
+
+  const { data: notifications = [] } = useQuery({
+    queryKey: ['nav-insights', activeBusinessId],
+    queryFn: async () =>
+      (
+        await apiClient.get<
+          Array<{
+            id: string;
+            title: string;
+            summary: string;
+            severity: string;
+            supportingRoute: string | null;
+          }>
+        >('/insights')
+      ).data,
+    enabled: Boolean(activeBusinessId) && hasPermission('ai:forecasts:read'),
+    staleTime: 60_000,
   });
 
   const toggleTheme = () => {
@@ -51,6 +101,57 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const navItems = [
     { to: '/dashboard', label: 'Overview', icon: LayoutDashboard, show: true },
+    { to: '/sales', label: 'Sales', icon: ShoppingBag, show: hasPermission('sales:read') },
+    { to: '/purchases', label: 'Purchases', icon: PackagePlus, show: hasPermission('purchases:read') },
+    { to: '/inventory', label: 'Inventory', icon: Boxes, show: true },
+    {
+      to: '/parties',
+      label: 'Customers & AR/AP',
+      icon: UserSquare2,
+      show: hasPermission('customers:read_balance'),
+    },
+    {
+      to: '/documents',
+      label: 'Receipts (OCR)',
+      icon: ScanText,
+      show: hasPermission('documents:upload'),
+    },
+    {
+      to: '/transactions',
+      label: 'Transactions',
+      icon: ArrowLeftRight,
+      show: hasPermission('transactions:read'),
+    },
+    {
+      to: '/cash-flow',
+      label: 'Cash Flow',
+      icon: Wallet,
+      show: hasPermission('transactions:read'),
+    },
+    {
+      to: '/reports',
+      label: 'Reports',
+      icon: BarChart3,
+      show: hasPermission('reports:read'),
+    },
+    {
+      to: '/ai',
+      label: 'Everwise AI',
+      icon: Sparkles,
+      show: hasPermission('ai:assistant:query'),
+    },
+    {
+      to: '/forecasts',
+      label: 'Forecasting',
+      icon: TrendingUp,
+      show: hasPermission('ai:forecasts:read'),
+    },
+    {
+      to: '/accounting',
+      label: 'Accounting',
+      icon: BookOpen,
+      show: hasPermission('accounting:statements:read'),
+    },
     { to: '/branches', label: 'Branches', icon: GitBranch, show: hasPermission('branch:read') },
     { to: '/team', label: 'Team', icon: Users, show: hasPermission('team:read') },
     {
@@ -90,7 +191,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   }`}
                 >
                   <Icon className="h-4 w-4" />
-                  {item.label}
+                  {translateNavLabel(item.label, locale)}
                 </Link>
               );
             })}
@@ -145,7 +246,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       }`}
                     >
                       <Icon className="h-4 w-4" />
-                      {item.label}
+                      {translateNavLabel(item.label, locale)}
                     </Link>
                   );
                 })}
@@ -214,6 +315,81 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {ethToday && (
+              <span
+                title="Ethiopian Calendar Date"
+                className="hidden items-center gap-1 rounded-lg border border-everwise-border bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-everwise-muted xl:inline-flex dark:border-[#233856] dark:bg-navy-dark"
+              >
+                <Calendar className="h-3.5 w-3.5 text-everwise-teal" />
+                {ethToday.formatted}
+              </span>
+            )}
+            <div className="relative">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setNotifOpen((p) => !p)}
+                aria-label="Open notifications"
+                className="relative"
+              >
+                <Bell className="h-4 w-4" />
+                {notifications.length > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-everwise-teal px-1 text-[9px] font-bold text-navy-deep">
+                    {notifications.length > 9 ? '9+' : notifications.length}
+                  </span>
+                )}
+              </Button>
+              {notifOpen && (
+                <div className="absolute right-0 top-11 z-50 w-80 rounded-xl border border-everwise-border bg-white p-3 shadow-lg dark:border-[#233856] dark:bg-navy-deep">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-semibold">Alerts &amp; Insights</span>
+                    <button
+                      type="button"
+                      className="text-[11px] text-everwise-muted hover:text-everwise-teal"
+                      onClick={() => setNotifOpen(false)}
+                    >
+                      Close
+                    </button>
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-everwise-muted">
+                      All caught up — no active alerts.
+                    </p>
+                  ) : (
+                    <div className="max-h-72 space-y-2 overflow-y-auto">
+                      {notifications.slice(0, 6).map((n) => (
+                        <div
+                          key={n.id}
+                          className="rounded-lg border border-everwise-border p-2.5 text-xs dark:border-[#233856]"
+                        >
+                          <p className="font-semibold">{n.title}</p>
+                          <p className="mt-0.5 text-everwise-muted">{n.summary}</p>
+                          {n.supportingRoute && (
+                            <Link
+                              to={n.supportingRoute}
+                              onClick={() => setNotifOpen(false)}
+                              className="mt-1 inline-block text-[11px] font-medium text-everwise-teal hover:underline"
+                            >
+                              View details →
+                            </Link>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+            <select
+              aria-label="Select language"
+              value={locale}
+              onChange={(e) => changeLocale(e.target.value as AppLocale)}
+              className="h-9 rounded-lg border border-everwise-border bg-white px-2 text-xs font-medium dark:border-[#233856] dark:bg-navy-dark"
+            >
+              <option value="en">EN</option>
+              <option value="am">አማ</option>
+              <option value="om">OM</option>
+            </select>
             <Button
               variant="outline"
               size="sm"

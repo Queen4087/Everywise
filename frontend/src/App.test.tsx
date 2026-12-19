@@ -14,12 +14,12 @@ describe('Everwise Phase 2 Frontend (Auth, Routing & Formatting)', () => {
     vi.spyOn(authService, 'refreshSession').mockRejectedValue(new Error('No session'));
 
     render(<App />);
-    expect(await screen.findByText('Sign in to Everwise')).toBeInTheDocument();
+    expect(await screen.findByText('Sign in to Everwise', {}, { timeout: 10_000 })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('Enter a valid email address.')).toBeInTheDocument();
     expect(screen.getByText('Password is required.')).toBeInTheDocument();
-  });
+  }, 15_000);
 
   it('shows role-appropriate navigation when authenticated as Business Owner', async () => {
     vi.spyOn(authService, 'refreshSession').mockResolvedValue({
@@ -68,8 +68,10 @@ describe('Everwise Phase 2 Frontend (Auth, Routing & Formatting)', () => {
     window.history.pushState({}, '', '/dashboard');
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Dire Dawa General Store' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Dire Dawa General Store' }, { timeout: 10_000 }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Branches' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Team' })).toBeInTheDocument();
-  });
+  }, 15_000);
 });

@@ -7,12 +7,22 @@ import { AuditModule } from './common/audit/audit.module';
 import { validateEnv } from './common/config/env.schema';
 import { PrismaModule } from './common/database/prisma.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { IdempotencyModule } from './common/idempotency/idempotency.module';
 import { RedisModule } from './common/redis/redis.module';
+import { AccountingModule } from './modules/accounting/accounting.module';
+import { AiModule } from './modules/ai/ai.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { BranchesModule } from './modules/branches/branches.module';
 import { BusinessesModule } from './modules/businesses/businesses.module';
+import { CashFlowModule } from './modules/cash-flow/cash-flow.module';
+import { CommerceModule } from './modules/commerce/commerce.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { DocumentsModule } from './modules/documents/documents.module';
 import { HealthModule } from './modules/health/health.module';
+import { InventoryModule } from './modules/inventory/inventory.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { TeamModule } from './modules/team/team.module';
+import { TransactionsModule } from './modules/transactions/transactions.module';
 
 @Module({
   imports: [
@@ -40,6 +50,16 @@ import { TeamModule } from './modules/team/team.module';
     PrismaModule,
     RedisModule,
     AuditModule,
+    IdempotencyModule,
+    AccountingModule,
+    TransactionsModule,
+    CashFlowModule,
+    InventoryModule,
+    CommerceModule,
+    DocumentsModule,
+    ReportsModule,
+    DashboardModule,
+    AiModule,
     AuthModule,
     BusinessesModule,
     BranchesModule,

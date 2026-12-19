@@ -3,6 +3,8 @@ import { Prisma } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService } from '../../common/database/prisma.service';
 import { RbacBootstrapService } from '../../common/services/rbac-bootstrap.service';
+import { AccountingEngineService } from '../accounting/accounting-engine.service';
+import { FinanceBootstrapService } from '../cash-flow/finance-bootstrap.service';
 import {
   CreateBusinessDto,
   CreateTaxConfigDto,
@@ -19,6 +21,8 @@ export class BusinessesService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly rbacBootstrap: RbacBootstrapService,
+    private readonly accountingEngine: AccountingEngineService,
+    private readonly financeBootstrap: FinanceBootstrapService,
   ) {}
 
   async listForUser(userId: string) {
@@ -125,6 +129,19 @@ export class BusinessesService {
           },
         });
       }
+
+      // Seed default 30-account Ethiopian SME Chart of Accounts & active fiscal year periods
+      await this.accountingEngine.seedDefaultChartOfAccounts(tx, business.id);
+      await this.accountingEngine.ensureCurrentFiscalYearPeriods(
+        tx,
+        business.id,
+        business.fiscalYearStartMonth,
+      );
+      await this.financeBootstrap.seedBusinessFinanceDefaults(
+        tx,
+        business.id,
+        business.baseCurrency,
+      );
 
       return { business, settings, hqBranch };
     });

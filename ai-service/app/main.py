@@ -2,10 +2,13 @@
 
 from datetime import datetime, timezone
 from fastapi import Depends, FastAPI
+from pydantic import BaseModel
 import structlog
 
 from app.config import get_settings
 from app.llm.provider import build_llm_provider
+from app.ml.forecasting import detect_expense_anomalies, generate_time_series_forecast
+from app.ocr.engine import run_ocr_extraction
 from app.security import verify_internal_token
 
 structlog.configure(
@@ -64,5 +67,59 @@ async def internal_capabilities() -> dict[str, object]:
         "service": "everwise-ai-service",
         "llmConfigured": llm.is_configured,
         "ocrEngine": settings.ocr_engine,
-        "phasesReady": ["foundation"],
+        "phasesReady": ["foundation", "ocr"],
     }
+
+
+class OcrExtractRequest(BaseModel):
+    """Internal OCR extraction payload from NestJS worker."""
+
+    contentBase64: str | None = None
+    mimeType: str = "image/jpeg"
+    filename: str = "receipt.jpg"
+    rawTextOverride: str | None = None
+
+
+@app.post("/internal/ocr/extract", tags=["Internal OCR"], dependencies=[Depends(verify_internal_token)])
+async def internal_ocr_extract(body: OcrExtractRequest) -> dict[str, object]:
+    """Extract structured receipt/invoice fields with per-field confidence indicators."""
+    result = run_ocr_extraction(
+        content_base64=body.contentBase64,
+        mime_type=body.mimeType,
+        engine_name=settings.ocr_engine,
+        raw_text_override=body.rawTextOverride,
+    )
+    logger.info(
+        "ocr_extraction_completed",
+        filename=body.filename,
+        model_version=result["modelVersion"],
+        duration_ms=result["durationMs"],
+        math_consistent=result["mathConsistent"],
+    )
+    return result
+
+
+class ForecastRequest(BaseModel):
+    """Time-series forecast request payload."""
+
+    history: list[dict[str, object]]
+    horizonDays: int = 30
+
+
+class AnomalyRequest(BaseModel):
+    """Expense anomaly detection request payload."""
+
+    records: list[dict[str, object]]
+    zThreshold: float = 3.0
+
+
+@app.post("/internal/ml/forecast", tags=["Internal ML"], dependencies=[Depends(verify_internal_token)])
+async def internal_ml_forecast(body: ForecastRequest) -> dict[str, object]:
+    """Generate exponentially smoothed forecast with uncertainty bands and WAPE backtest."""
+    return generate_time_series_forecast(history=body.history, horizon_days=body.horizonDays)
+
+
+@app.post("/internal/ml/anomalies", tags=["Internal ML"], dependencies=[Depends(verify_internal_token)])
+async def internal_ml_anomalies(body: AnomalyRequest) -> dict[str, object]:
+    """Detect expense spikes using robust MAD Z-scores."""
+    return detect_expense_anomalies(records=body.records, z_threshold=body.zThreshold)

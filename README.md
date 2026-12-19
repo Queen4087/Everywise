@@ -10,8 +10,9 @@ It combines a **strict double-entry accounting engine**, **FIFO inventory costin
 
 ## Project Status
 
-- **Current Phase:** **Phase 0 — Planning and Architecture (Complete, Pending Review)**
-- **Next Phase:** Phase 1 — Project Foundation (monorepo scaffolding, Docker Compose, Prisma, NestJS, FastAPI, React)
+- **Current Phase:** **Phases 0–10 Implemented (Core Engine, Inventory/AR/AP, OCR, Grounded AI, Forecasting & Anomalies, i18n/Ethiopian Calendar/CSV Import, Guides)**
+- **Verification Guides:** [Testing Guide](file:///C:/Users/HP/Documents/Everwise/TESTING_GUIDE.md) • [Deployment Guide](file:///C:/Users/HP/Documents/Everwise/DEPLOYMENT_GUIDE.md) • [Setup Guide](file:///C:/Users/HP/Documents/Everwise/SETUP_GUIDE.md)
+- **Demo Business Seed:** `Dire Dawa General Store` (`owner@diredawa-demo.et` / `EverwiseDemo2026!`) via `npm --prefix backend run prisma:seed:demo`
 
 ---
 
