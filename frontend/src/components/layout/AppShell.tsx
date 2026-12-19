@@ -31,7 +31,7 @@ import everwiseLogoDark from '@/assets/branding/everwise-logo-dark.svg';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/AuthContext';
 import { gregorianToEthiopian } from '@/lib/ethiopianCalendar';
-import { type AppLocale, translateNavLabel } from '@/lib/i18n';
+import { type AppLocale, t, translateNavLabel, useAppLocale } from '@/lib/i18n';
 import { apiClient } from '@/services/apiClient';
 import { listBranches } from '@/services/business.service';
 
@@ -51,21 +51,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [dark, setDark] = React.useState(false);
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
   const [notifOpen, setNotifOpen] = React.useState(false);
-  const [locale, setLocale] = React.useState<AppLocale>(() => {
-    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('everwise_locale') : null;
-    return saved === 'am' || saved === 'om' ? saved : 'en';
-  });
+  const [locale, changeLocale] = useAppLocale();
   const ethToday = React.useMemo(
     () => gregorianToEthiopian(new Date().toISOString().slice(0, 10)),
     [],
   );
-
-  const changeLocale = (next: AppLocale) => {
-    setLocale(next);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('everwise_locale', next);
-    }
-  };
 
   const { data: branches = [] } = useQuery({
     queryKey: ['branches', activeBusinessId],
@@ -211,7 +201,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => void handleSignOut()}
           >
             <LogOut className="mr-2 h-4 w-4" />
-            Sign out
+            {t('signOut', locale)}
           </Button>
         </div>
       </aside>
@@ -397,7 +387,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => navigate('/onboarding')}
             >
               <PlusCircle className="mr-1.5 h-3.5 w-3.5" />
-              New Business
+              {t('newBusiness', locale)}
             </Button>
             <Button variant="ghost" size="sm" onClick={toggleTheme} aria-label="Toggle color theme">
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}

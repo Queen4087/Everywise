@@ -102,6 +102,28 @@ export class AiService {
     return alerts;
   }
 
+  async executeExpenseReportTool(
+    ctx: BusinessContext,
+    userId: string,
+    conversationId: string | null,
+    branchId?: string,
+  ) {
+    const started = Date.now();
+    const report = await this.reportsService.getExpenseReport(ctx, { branchId });
+    await this.prisma.aiAnalysisLog.create({
+      data: {
+        businessId: ctx.businessId,
+        userId,
+        conversationId,
+        toolName: 'get_expense_report',
+        toolArgsJson: { branchId: branchId ?? null },
+        executionMs: Date.now() - started,
+        status: 'OK',
+      },
+    });
+    return report;
+  }
+
   // ==================== Conversations & Grounded Q&A ====================
 
   async listConversations(ctx: BusinessContext, userId: string) {
@@ -167,7 +189,7 @@ export class AiService {
     const [overview, lowStock, expenseReport] = await Promise.all([
       this.executeFinancialSummaryTool(ctx, userId, conversationId, conv.branchId ?? undefined),
       this.executeInventoryAlertsTool(ctx, userId, conversationId, conv.branchId ?? undefined),
-      this.reportsService.getExpenseReport(ctx, { branchId: conv.branchId ?? undefined }),
+      this.executeExpenseReportTool(ctx, userId, conversationId, conv.branchId ?? undefined),
     ]);
 
     const citations: AiToolCitation[] = [
@@ -225,13 +247,50 @@ export class AiService {
       );
     }
 
-    if (llmProvider === 'none') {
-      sections.push(
-        '_Note: Figures above come directly from your posted General Ledger via authorized Everwise tools. External LLM conversational reasoning is not configured (`LLM_PROVIDER=none`)._',
-      );
+    let llmConfigured = false;
+    let answer = sections.join('\n\n');
+
+    if (llmProvider !== 'none') {
+      const aiUrl = this.configService.get<string>('AI_SERVICE_URL', 'http://localhost:8000');
+      const token = this.configService.get<string>('AI_INTERNAL_SERVICE_TOKEN', '');
+      try {
+        const resp = await fetch(`${aiUrl}/internal/llm/explain`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Internal-Service-Token': token },
+          body: JSON.stringify({
+            question,
+            contextJson: {
+              currency,
+              businessName: business?.name ?? 'Business',
+              kpis: overview.kpis,
+              topExpenses: expenseReport.items.slice(0, 5),
+              lowStockCount: lowStock.length,
+              lowStockItems: lowStock.slice(0, 5).map((b) => ({
+                name: b.product.name,
+                branch: b.branch.code,
+                quantityOnHand: b.quantityOnHand.toString(),
+                unit: b.product.unit,
+              })),
+            },
+          }),
+          signal: AbortSignal.timeout(20000),
+        });
+        if (resp.ok) {
+          const llmRes = (await resp.json()) as { configured?: boolean; content?: string | null };
+          if (llmRes.configured && llmRes.content) {
+            answer = llmRes.content;
+            llmConfigured = true;
+          }
+        }
+      } catch (err) {
+        this.logger.warn(`LLM explain fallback to deterministic GL summary: ${err instanceof Error ? err.message : 'error'}`);
+      }
     }
 
-    const answer = sections.join('\n\n');
+    if (!llmConfigured) {
+      answer = `${sections.join('\n\n')}\n\n_Note: Figures above come directly from your posted General Ledger via authorized Everwise tools. External LLM conversational reasoning is not configured (\`LLM_PROVIDER=${llmProvider}\`)._`;
+    }
+
     const assistantMsg = await this.prisma.aiMessage.create({
       data: {
         conversationId,
@@ -247,7 +306,7 @@ export class AiService {
       data: { updatedAt: new Date() },
     });
 
-    return { message: assistantMsg, citations, llmConfigured: llmProvider !== 'none' };
+    return { message: assistantMsg, citations, llmConfigured };
   }
 
   async submitFeedback(ctx: BusinessContext, userId: string, messageId: string, dto: MessageFeedbackDto) {
@@ -484,6 +543,115 @@ export class AiService {
     }));
   }
 
+  async getReplenishmentForecast(
+    ctx: BusinessContext,
+    branchId?: string,
+    targetCoverDays = 30,
+  ) {
+    const branchFilter = this.resolveBranchFilter(ctx, branchId);
+
+    const [products, balances, saleItems] = await Promise.all([
+      this.prisma.product.findMany({
+        where: { businessId: ctx.businessId, deletedAt: null, trackInventory: true, status: 'ACTIVE' },
+        select: { id: true, name: true, sku: true, unit: true, minStockLevel: true, defaultPurchaseCost: true },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.inventoryBalance.findMany({
+        where: {
+          businessId: ctx.businessId,
+          ...(branchFilter ? { branchId: branchFilter } : {}),
+        },
+        select: { productId: true, quantityOnHand: true },
+      }),
+      this.prisma.saleItem.findMany({
+        where: {
+          sale: {
+            businessId: ctx.businessId,
+            status: 'POSTED',
+            ...(branchFilter ? { branchId: branchFilter } : {}),
+          },
+        },
+        select: {
+          productId: true,
+          quantity: true,
+          sale: { select: { saleDate: true } },
+        },
+      }),
+    ]);
+
+    const stockByProduct = new Map<string, Decimal>();
+    for (const b of balances) {
+      stockByProduct.set(
+        b.productId,
+        (stockByProduct.get(b.productId) ?? new Decimal(0)).plus(b.quantityOnHand.toString()),
+      );
+    }
+
+    const soldByProduct = new Map<string, Decimal>();
+    let minSaleMs: number | null = null;
+    let maxSaleMs: number | null = null;
+    for (const item of saleItems) {
+      const ms = item.sale.saleDate.getTime();
+      if (minSaleMs === null || ms < minSaleMs) minSaleMs = ms;
+      if (maxSaleMs === null || ms > maxSaleMs) maxSaleMs = ms;
+      soldByProduct.set(
+        item.productId,
+        (soldByProduct.get(item.productId) ?? new Decimal(0)).plus(item.quantity.toString()),
+      );
+    }
+
+    const observedDays =
+      minSaleMs !== null && maxSaleMs !== null
+        ? Math.max(30, Math.round((maxSaleMs - minSaleMs) / 86_400_000) + 1)
+        : 30;
+
+    const items = products.map((p) => {
+      const onHand = stockByProduct.get(p.id) ?? new Decimal(0);
+      const totalSold = soldByProduct.get(p.id) ?? new Decimal(0);
+      const dailyVelocity = totalSold.div(observedDays);
+      const daysOfCover = dailyVelocity.gt(0) ? onHand.div(dailyVelocity) : null;
+      const minStock = toDecimal(p.minStockLevel.toString());
+      const targetQty = Decimal.max(minStock, dailyVelocity.times(targetCoverDays));
+      const suggestedReorderQty = Decimal.max(new Decimal(0), targetQty.minus(onHand)).toDecimalPlaces(2, Decimal.ROUND_CEIL);
+      const estimatedCost = suggestedReorderQty
+        .times(p.defaultPurchaseCost.toString())
+        .toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+
+      let urgency: 'REORDER_NOW' | 'WATCH' | 'HEALTHY' = 'HEALTHY';
+      if (onHand.lte(minStock) || (daysOfCover !== null && daysOfCover.lt(14))) {
+        urgency = 'REORDER_NOW';
+      } else if (daysOfCover !== null && daysOfCover.lt(targetCoverDays)) {
+        urgency = 'WATCH';
+      }
+
+      return {
+        productId: p.id,
+        sku: p.sku,
+        name: p.name,
+        unit: p.unit,
+        quantityOnHand: onHand.toFixed(2),
+        minStockLevel: minStock.toFixed(2),
+        totalSold: totalSold.toFixed(2),
+        dailyVelocity: dailyVelocity.toFixed(4),
+        daysOfCover: daysOfCover ? daysOfCover.toFixed(1) : null,
+        suggestedReorderQty: suggestedReorderQty.toFixed(2),
+        estimatedReorderCost: estimatedCost.toFixed(4),
+        urgency,
+      };
+    });
+
+    const urgencyRank = { REORDER_NOW: 0, WATCH: 1, HEALTHY: 2 };
+    items.sort((a, b) => urgencyRank[a.urgency] - urgencyRank[b.urgency] || a.name.localeCompare(b.name));
+
+    return {
+      observedDays,
+      targetCoverDays,
+      reorderNowCount: items.filter((i) => i.urgency === 'REORDER_NOW').length,
+      watchCount: items.filter((i) => i.urgency === 'WATCH').length,
+      items,
+    };
+  }
+
   async scanAnomalies(ctx: BusinessContext, zThreshold = 3.0, branchId?: string) {
     const branchFilter = this.resolveBranchFilter(ctx, branchId);
     const expenses = await this.prisma.financialTransaction.findMany({
@@ -502,12 +670,35 @@ export class AiService {
       take: 250,
     });
 
-    const records = expenses.map((e) => ({
+    let records = expenses.map((e) => ({
       id: e.id,
       entityType: 'financial_transaction',
       amount: e.amount.toString(),
     }));
     const branchById = new Map(expenses.map((e) => [e.id, e.branchId]));
+
+    // Fallback to posted EXPENSE journal entry lines when businesses post expenses via GL directly
+    if (records.length < 4) {
+      const jeLines = await this.prisma.journalEntryLine.findMany({
+        where: {
+          debitAmount: { gt: 0 },
+          ...(branchFilter ? { branchId: branchFilter } : {}),
+          account: { type: 'EXPENSE' },
+          journalEntry: { businessId: ctx.businessId, status: 'POSTED' },
+        },
+        select: { id: true, branchId: true, debitAmount: true },
+        orderBy: { journalEntry: { entryDate: 'desc' } },
+        take: 250,
+      });
+      if (jeLines.length >= 4) {
+        records = jeLines.map((l) => ({
+          id: l.id,
+          entityType: 'journal_entry_line',
+          amount: l.debitAmount.toString(),
+        }));
+        for (const l of jeLines) branchById.set(l.id, l.branchId);
+      }
+    }
 
     const aiUrl = this.configService.get<string>('AI_SERVICE_URL', 'http://localhost:8000');
     const token = this.configService.get<string>('AI_INTERNAL_SERVICE_TOKEN', '');
@@ -561,7 +752,7 @@ export class AiService {
     const existingAlerts = await this.prisma.anomalyAlert.findMany({
       where: {
         businessId: ctx.businessId,
-        entityType: 'financial_transaction',
+        entityType: { in: ['financial_transaction', 'journal_entry_line'] },
         entityId: { in: payload.anomalies.map((a) => a.entityId) },
       },
       select: { entityId: true },

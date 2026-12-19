@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AlertTriangle, CheckCircle2, RefreshCw, ShieldAlert, TrendingUp } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Package, RefreshCw, ShieldAlert, TrendingUp } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -40,6 +40,27 @@ interface AnomalyAlertRecord {
   modelVersion: { algorithm: string; version: string };
 }
 
+interface ReplenishmentResponse {
+  observedDays: number;
+  targetCoverDays: number;
+  reorderNowCount: number;
+  watchCount: number;
+  items: Array<{
+    productId: string;
+    sku: string;
+    name: string;
+    unit: string;
+    quantityOnHand: string;
+    minStockLevel: string;
+    totalSold: string;
+    dailyVelocity: string;
+    daysOfCover: string | null;
+    suggestedReorderQty: string;
+    estimatedReorderCost: string;
+    urgency: 'REORDER_NOW' | 'WATCH' | 'HEALTHY';
+  }>;
+}
+
 export function ForecastsPage() {
   const { activeBusinessId, activeBranchId, hasPermission } = useAuth();
   const queryClient = useQueryClient();
@@ -48,6 +69,17 @@ export function ForecastsPage() {
   const [notice, setNotice] = React.useState<string | null>(null);
   const branchParam = activeBranchId !== 'ALL' ? activeBranchId : undefined;
   const canManageAnomalies = hasPermission('ai:anomalies:manage');
+
+  const { data: replenishment } = useQuery({
+    queryKey: ['replenishment', activeBusinessId, branchParam],
+    queryFn: async () =>
+      (
+        await apiClient.get<ReplenishmentResponse>('/forecasting/replenishment', {
+          params: { branchId: branchParam, coverDays: 30 },
+        })
+      ).data,
+    enabled: Boolean(activeBusinessId),
+  });
 
   const { data: forecasts = [] } = useQuery({
     queryKey: ['forecasts', activeBusinessId, kind, branchParam],
@@ -235,6 +267,90 @@ export function ForecastsPage() {
             )}
           </CardContent>
         </Card>
+
+        {canManageAnomalies && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <Package className="h-4 w-4 text-everwise-teal" />
+                Product Demand &amp; Replenishment (30-Day Cover Target)
+              </CardTitle>
+              {replenishment && (
+                <div className="flex gap-1.5 text-[11px]">
+                  <Badge variant={replenishment.reorderNowCount > 0 ? 'warning' : 'success'}>
+                    {replenishment.reorderNowCount} Reorder Now
+                  </Badge>
+                  <Badge variant="neutral">{replenishment.watchCount} Watch</Badge>
+                </div>
+              )}
+            </CardHeader>
+            <CardContent className="overflow-x-auto p-0">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-left text-xs uppercase text-everwise-muted dark:bg-navy-dark">
+                  <tr>
+                    <th className="px-4 py-2.5">Product</th>
+                    <th className="px-4 py-2.5 text-right">On Hand</th>
+                    <th className="px-4 py-2.5 text-right">Velocity / Day</th>
+                    <th className="px-4 py-2.5 text-right">Days Cover</th>
+                    <th className="px-4 py-2.5 text-right">Suggested Reorder</th>
+                    <th className="px-4 py-2.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-everwise-border dark:divide-[#233856]">
+                  {!replenishment || replenishment.items.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-6 text-center text-xs text-everwise-muted">
+                        Add inventory products and sales to compute replenishment demand.
+                      </td>
+                    </tr>
+                  ) : (
+                    replenishment.items.map((item) => (
+                      <tr key={item.productId}>
+                        <td className="px-4 py-2.5">
+                          <span className="font-medium">{item.name}</span>
+                          <span className="ml-1.5 font-mono text-[11px] text-everwise-muted">
+                            {item.sku}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">
+                          {item.quantityOnHand} {item.unit}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">
+                          {Number(item.dailyVelocity).toFixed(2)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">
+                          {item.daysOfCover ?? '—'}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-xs font-semibold tabular-nums">
+                          {Number(item.suggestedReorderQty) > 0
+                            ? `${item.suggestedReorderQty} ${item.unit}`
+                            : '0'}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <Badge
+                            variant={
+                              item.urgency === 'REORDER_NOW'
+                                ? 'warning'
+                                : item.urgency === 'WATCH'
+                                  ? 'neutral'
+                                  : 'success'
+                            }
+                          >
+                            {item.urgency === 'REORDER_NOW'
+                              ? 'Reorder Now'
+                              : item.urgency === 'WATCH'
+                                ? 'Watch'
+                                : 'Healthy'}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        )}
 
         {canManageAnomalies && (
           <Card>

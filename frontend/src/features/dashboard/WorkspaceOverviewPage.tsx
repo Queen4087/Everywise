@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/AuthContext';
 import { formatCurrency } from '@/lib/format';
+import { t, useAppLocale } from '@/lib/i18n';
 import { getDashboardOverview } from '@/services/finance.service';
 import { fetchBackendReadiness, type DependencyHealth } from '@/services/health.service';
 
@@ -37,6 +38,7 @@ function statusBadge(status?: DependencyHealth['status']) {
 
 export function WorkspaceOverviewPage() {
   const { activeMembership, activeBusinessId, activeBranchId, hasPermission } = useAuth();
+  const [locale] = useAppLocale();
   const currency = activeMembership?.business.baseCurrency ?? 'ETB';
   const branchParam = activeBranchId !== 'ALL' ? activeBranchId : undefined;
 
@@ -71,20 +73,20 @@ export function WorkspaceOverviewPage() {
               {activeMembership?.business.name ?? 'Everwise Workspace'}
             </h1>
             <p className="mt-1 text-sm text-slate-300">
-              Live figures reconciled directly from posted double-entry general ledger entries ({currency}).
+              {t('dashboardSubtitle', locale)} ({currency}).
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             {hasPermission('transactions:create') && (
               <Button asChild size="sm">
                 <Link to="/transactions">
-                  Record Transaction <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                  {t('recordTransaction', locale)} <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
                 </Link>
               </Button>
             )}
             {hasPermission('reports:read') && (
               <Button asChild size="sm" variant="outline" className="border-slate-600 text-white hover:bg-navy-dark">
-                <Link to="/reports">View Statements</Link>
+                <Link to="/reports">{t('viewStatements', locale)}</Link>
               </Button>
             )}
           </div>
@@ -94,7 +96,7 @@ export function WorkspaceOverviewPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs text-everwise-muted">Net Revenue</CardTitle>
+              <CardTitle className="text-xs text-everwise-muted">{t('netRevenue', locale)}</CardTitle>
               <TrendingUp className="h-4 w-4 text-everwise-teal" />
             </CardHeader>
             <CardContent>
@@ -102,14 +104,14 @@ export function WorkspaceOverviewPage() {
                 {formatCurrency(overview?.kpis.netRevenue ?? '0', currency)}
               </p>
               <p className="mt-0.5 text-xs text-everwise-muted">
-                Gross Profit: {formatCurrency(overview?.kpis.grossProfit ?? '0', currency)}
+                {t('grossProfit', locale)}: {formatCurrency(overview?.kpis.grossProfit ?? '0', currency)}
               </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs text-everwise-muted">Net Profit</CardTitle>
+              <CardTitle className="text-xs text-everwise-muted">{t('netProfit', locale)}</CardTitle>
               <Receipt className="h-4 w-4 text-everwise-teal" />
             </CardHeader>
             <CardContent>
@@ -117,14 +119,14 @@ export function WorkspaceOverviewPage() {
                 {formatCurrency(overview?.kpis.netProfit ?? '0', currency)}
               </p>
               <p className="mt-0.5 text-xs text-everwise-muted">
-                Margin: {overview?.kpis.netMarginPercent ? `${overview.kpis.netMarginPercent}%` : '—'}
+                {t('margin', locale)}: {overview?.kpis.netMarginPercent ? `${overview.kpis.netMarginPercent}%` : '—'}
               </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs text-everwise-muted">Total Liquid Cash</CardTitle>
+              <CardTitle className="text-xs text-everwise-muted">{t('totalLiquidCash', locale)}</CardTitle>
               <Wallet className="h-4 w-4 text-everwise-teal" />
             </CardHeader>
             <CardContent>
@@ -132,14 +134,14 @@ export function WorkspaceOverviewPage() {
                 {formatCurrency(overview?.kpis.totalLiquidCash ?? '0', currency)}
               </p>
               <p className="mt-0.5 text-xs text-everwise-muted">
-                Cash + Bank + Mobile Money
+                {t('liquidBreakdown', locale)}
               </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs text-everwise-muted">Receivables / Payables</CardTitle>
+              <CardTitle className="text-xs text-everwise-muted">{t('receivablesPayables', locale)}</CardTitle>
               <Landmark className="h-4 w-4 text-everwise-teal" />
             </CardHeader>
             <CardContent>
@@ -157,7 +159,7 @@ export function WorkspaceOverviewPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
             <CardHeader>
-              <CardTitle className="text-sm">Revenue vs Expenses Trend</CardTitle>
+              <CardTitle className="text-sm">{t('revenueVsExpenses', locale)}</CardTitle>
             </CardHeader>
             <CardContent className="h-64">
               {chartData.length === 0 ? (

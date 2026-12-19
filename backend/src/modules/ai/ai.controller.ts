@@ -38,6 +38,37 @@ import {
 export class AiController {
   constructor(private readonly aiService: AiService) {}
 
+  // ---- Controlled AI Tool Layer (strictly RBAC + branch-scoped, logged to ai_analysis_logs) ----
+  @Get('ai/tools/financial-summary')
+  @RequirePermissions('ai:assistant:query')
+  getFinancialSummaryTool(
+    @CurrentBusiness() ctx: BusinessContext,
+    @CurrentUser() user: AuthUser,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.aiService.executeFinancialSummaryTool(ctx, user.userId, null, branchId);
+  }
+
+  @Get('ai/tools/low-stock-alerts')
+  @RequirePermissions('ai:assistant:query')
+  getLowStockAlertsTool(
+    @CurrentBusiness() ctx: BusinessContext,
+    @CurrentUser() user: AuthUser,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.aiService.executeInventoryAlertsTool(ctx, user.userId, null, branchId);
+  }
+
+  @Get('ai/tools/expense-report')
+  @RequirePermissions('ai:assistant:query')
+  getExpenseReportTool(
+    @CurrentBusiness() ctx: BusinessContext,
+    @CurrentUser() user: AuthUser,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.aiService.executeExpenseReportTool(ctx, user.userId, null, branchId);
+  }
+
   // ---- Conversations ----
   @Get('ai/conversations')
   @RequirePermissions('ai:assistant:query')
@@ -121,6 +152,18 @@ export class AiController {
   @RequirePermissions('ai:forecasts:read')
   getCashFlowForecasts(@CurrentBusiness() ctx: BusinessContext, @Query('branchId') branchId?: string) {
     return this.aiService.getForecasts(ctx, 'CASH_FLOW', branchId);
+  }
+
+  @Get('forecasting/replenishment')
+  @RequirePermissions('ai:forecasts:read')
+  getReplenishmentForecast(
+    @CurrentBusiness() ctx: BusinessContext,
+    @Query('branchId') branchId?: string,
+    @Query('coverDays') coverDays?: string,
+  ) {
+    const parsedDays = coverDays ? Number(coverDays) : 30;
+    const safeCoverDays = Number.isFinite(parsedDays) ? Math.min(180, Math.max(7, Math.round(parsedDays))) : 30;
+    return this.aiService.getReplenishmentForecast(ctx, branchId, safeCoverDays);
   }
 
   @Post('forecasting/refresh')

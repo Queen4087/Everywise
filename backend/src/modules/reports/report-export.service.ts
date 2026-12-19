@@ -1,6 +1,37 @@
 import { Injectable } from '@nestjs/common';
 import ExcelJS from 'exceljs';
+import * as fs from 'fs';
+import * as path from 'path';
 import PDFDocument from 'pdfkit';
+
+const ETHIOPIC_REGEX = /[\u1200-\u137F]/;
+
+function findEthiopicFontPath(): string | null {
+  const candidates = [
+    process.env.EVERWISE_PDF_FONT_PATH,
+    path.resolve(process.cwd(), 'assets/fonts/NotoSansEthiopic-Regular.ttf'),
+    '/usr/share/fonts/truetype/noto/NotoSansEthiopic-Regular.ttf',
+    '/usr/share/fonts/noto/NotoSansEthiopic-Regular.ttf',
+    'C:\\Windows\\Fonts\\ebrima.ttf',
+    'C:\\Windows\\Fonts\\nyala.ttf',
+  ].filter((p): p is string => Boolean(p));
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function payloadContainsEthiopic(payload: ExportTablePayload): boolean {
+  if (ETHIOPIC_REGEX.test(payload.title) || ETHIOPIC_REGEX.test(payload.businessName) || ETHIOPIC_REGEX.test(payload.subtitle)) {
+    return true;
+  }
+  if (payload.headers.some((h) => ETHIOPIC_REGEX.test(h))) return true;
+  if (payload.totalsRow?.some((c) => ETHIOPIC_REGEX.test(String(c ?? '')))) return true;
+  return payload.rows.some((row) => row.some((c) => ETHIOPIC_REGEX.test(String(c ?? ''))));
+}
 
 export interface ExportTablePayload {
   title: string;
@@ -99,19 +130,30 @@ export class ReportExportService {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
 
+      // Register Ethiopic Unicode font when Amharic/Ge'ez characters are present
+      const needsEthiopic = payloadContainsEthiopic(payload);
+      const ethiopicFontPath = needsEthiopic ? findEthiopicFontPath() : null;
+      const bodyFont = ethiopicFontPath ? 'EthiopicUnicode' : 'Helvetica';
+      const boldFont = ethiopicFontPath ? 'EthiopicUnicode' : 'Helvetica-Bold';
+      if (ethiopicFontPath) {
+        doc.registerFont('EthiopicUnicode', ethiopicFontPath);
+      }
+
       // Header bar matching Everwise Deep Navy brand identity
       doc.rect(0, 0, doc.page.width, 72).fill('#0F1F3D');
       doc
+        .font(boldFont)
         .fillColor('#2EC4B6')
         .fontSize(10)
         .text('EVERWISE FINANCIAL REPORT', 40, 18);
       doc
+        .font(boldFont)
         .fillColor('#FFFFFF')
         .fontSize(16)
         .text(`${payload.businessName} — ${payload.title}`, 40, 34, { width: 515 });
 
       doc.moveDown(2);
-      doc.fillColor('#475569').fontSize(9).text(payload.subtitle, 40, 86);
+      doc.font(bodyFont).fillColor('#475569').fontSize(9).text(payload.subtitle, 40, 86);
 
       const startY = 112;
       const colCount = payload.headers.length;
@@ -120,13 +162,13 @@ export class ReportExportService {
 
       let y = startY;
       doc.rect(40, y, tableWidth, 22).fill('#F1F5F9');
-      doc.fillColor('#0F1F3D').fontSize(9).font('Helvetica-Bold');
+      doc.fillColor('#0F1F3D').fontSize(9).font(boldFont);
       payload.headers.forEach((header, idx) => {
         doc.text(header, 46 + idx * colWidth, y + 6, { width: colWidth - 10 });
       });
 
       y += 24;
-      doc.font('Helvetica').fontSize(9).fillColor('#1E293B');
+      doc.font(bodyFont).fontSize(9).fillColor('#1E293B');
 
       const allRows = payload.totalsRow
         ? [...payload.rows, payload.totalsRow]
@@ -140,7 +182,7 @@ export class ReportExportService {
         }
         if (isTotals) {
           doc.rect(40, y - 2, tableWidth, 20).fill('#E2E8F0');
-          doc.font('Helvetica-Bold').fillColor('#0F1F3D');
+          doc.font(boldFont).fillColor('#0F1F3D');
         }
         const row = allRows[i];
         row.forEach((cell, idx) => {
@@ -150,7 +192,7 @@ export class ReportExportService {
           });
         });
         if (isTotals) {
-          doc.font('Helvetica').fillColor('#1E293B');
+          doc.font(bodyFont).fillColor('#1E293B');
         }
         y += 18;
       }

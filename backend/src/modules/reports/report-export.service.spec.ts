@@ -36,4 +36,15 @@ describe('ReportExportService (CSV / XLSX / PDF)', () => {
     expect(pdf.length).toBeGreaterThan(500);
     expect(pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
   });
+
+  it('generates valid PDF binary containing Amharic (Ge\'ez) text', async () => {
+    const pdf = await service.buildPdfBuffer({
+      ...sample,
+      businessName: 'ድሬዳዋ አጠቃላይ መደብር',
+      title: 'የገቢ መግለጫ',
+      rows: [['4010', 'የሽያጭ ገቢ', 'ገቢ', '450000.0000']],
+    });
+    expect(pdf.length).toBeGreaterThan(1000);
+    expect(pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+  });
 });

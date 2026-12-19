@@ -43,7 +43,7 @@ async def health_live() -> dict[str, str]:
 @app.get("/health/ready", tags=["Health"])
 async def health_ready() -> dict[str, object]:
     """Readiness probe reporting AI capabilities and configuration boundaries."""
-    llm = build_llm_provider(settings.llm_provider, settings.llm_api_key)
+    llm = build_llm_provider(settings.llm_provider, settings.llm_api_key, settings.llm_model)
     return {
         "status": "ok",
         "service": "everwise-ai-service",
@@ -61,7 +61,7 @@ async def health_ready() -> dict[str, object]:
 @app.get("/internal/capabilities", tags=["Internal"], dependencies=[Depends(verify_internal_token)])
 async def internal_capabilities() -> dict[str, object]:
     """Authenticated capability check for the NestJS core backend."""
-    llm = build_llm_provider(settings.llm_provider, settings.llm_api_key)
+    llm = build_llm_provider(settings.llm_provider, settings.llm_api_key, settings.llm_model)
     logger.info("internal_capabilities_checked", llm_configured=llm.is_configured)
     return {
         "service": "everwise-ai-service",
@@ -123,3 +123,44 @@ async def internal_ml_forecast(body: ForecastRequest) -> dict[str, object]:
 async def internal_ml_anomalies(body: AnomalyRequest) -> dict[str, object]:
     """Detect expense spikes using robust MAD Z-scores."""
     return detect_expense_anomalies(records=body.records, z_threshold=body.zThreshold)
+
+
+class LlmExplainRequest(BaseModel):
+    """Grounded explanation request payload from NestJS core backend."""
+
+    question: str
+    contextJson: dict[str, object]
+
+
+@app.post("/internal/llm/explain", tags=["Internal LLM"], dependencies=[Depends(verify_internal_token)])
+async def internal_llm_explain(body: LlmExplainRequest) -> dict[str, object]:
+    """Synthesize a grounded financial answer strictly over supplied GL context JSON."""
+    import json
+
+    llm = build_llm_provider(settings.llm_provider, settings.llm_api_key, settings.llm_model)
+    if not llm.is_configured:
+        return {
+            "configured": False,
+            "provider": settings.llm_provider,
+            "model": "none",
+            "content": None,
+        }
+
+    prompt = (
+        f"Authoritative General Ledger Context (JSON):\n{json.dumps(body.contextJson, indent=2)}\n\n"
+        f"User Question: {body.question}\n\n"
+        "Respond directly with accurate numbers from the context above."
+    )
+    resp = await llm.complete(prompt)
+    logger.info(
+        "internal_llm_explain_completed",
+        provider=resp.provider,
+        model=resp.model,
+        configured=resp.configured,
+    )
+    return {
+        "configured": resp.configured,
+        "provider": resp.provider,
+        "model": resp.model,
+        "content": resp.content,
+    }
