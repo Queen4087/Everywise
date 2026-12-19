@@ -1,0 +1,136 @@
+name: Everwise CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Build, Unit & E2E)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: everwise
+          POSTGRES_PASSWORD: everwise_ci_password
+          POSTGRES_DB: everwise_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U everwise -d everwise_db"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://everwise:everwise_ci_password@localhost:5432/everwise_db?schema=public
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+      JWT_ACCESS_SECRET: ci_only_jwt_access_secret_minimum_32_characters_long
+      AI_INTERNAL_SERVICE_TOKEN: ci_only_internal_service_token_minimum_32_chars
+      AI_SERVICE_URL: http://127.0.0.1:8000
+      LLM_PROVIDER: none
+      CORS_ORIGINS: http://localhost:5173
+      COOKIE_SECURE: 'false'
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+
+      - name: Seed RBAC baseline
+        run: npm run prisma:seed
+
+      - name: Build backend
+        run: npm run build
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Run E2E tests (PostgreSQL + Redis)
+        run: npm run test:e2e
+
+  frontend:
+    name: Frontend (Tests & Production Build)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Vitest tests
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
+
+  ai-service:
+    name: Python AI Service (Pytest)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ai-service
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: ai-service/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Pytest suite
+        run: python -m pytest
