@@ -89,6 +89,9 @@ services:
       AI_INTERNAL_SERVICE_TOKEN: ${AI_INTERNAL_SERVICE_TOKEN:-replace_with_min_32_char_internal_service_token_dev_only}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-replace_with_min_32_char_random_hex_access_secret_dev_only}
       JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      DOCUMENT_STORAGE_DIR: /app/.uploads
+    volumes:
+      - everwise_uploads_data:/app/.uploads
     ports:
       - "${API_PORT:-3000}:3000"
 
@@ -110,3 +113,4 @@ volumes:
   everwise_pg_data:
   everwise_redis_data:
   everwise_s3_data:
+  everwise_uploads_data:
